@@ -233,9 +233,14 @@ const ved = finnVedAnlegg(pos, anlegg);
 vedAnlegg = ved;
 const vedKart = new Map(ved.map((v) => [v.mmsi, { lokalitetsnr: v.lokalitetsnr, lokalitetsnamn: v.lokalitetsnamn, avstandM: v.avstandM }]));
 const alleFartoy = byggFartoy(pos, infoSvar.info, vedKart, reg);
-// Keep all observed vessels: traffic and health share one map. UI controls
-// the relevant-vessels filter; metadata failure must not erase positions.
-fartoy = alleFartoy;
+// Trafikk og fiskehelse deler eitt kart, men berre det som har noko med eit
+// anlegg å gjere skal med: brønnbåtar, servicefartøy, og alt som faktisk ligg
+// ved ein lokalitet (innanfor 500 m). Lastebåtar og fiskebåtar elles var over
+// halve datavekta, og ein lastebåt i hamna i Bergen er ikkje havbrukstrafikk.
+fartoy = alleFartoy.filter(
+  (f) => f.g === "godkjend" || f.g === "brønnbåt" || f.g === "service" || f.ved,
+);
+console.log(`  fartøy            ${fartoy.length} havbruksrelevante av ${alleFartoy.length} observerte`);
 console.log(`  AIS ${pos.length} fartøy · ${reg.size} godkjende i registeret · status ${kjelder.ais.status}`);
 
 // ── Bransjenytt og jobbar ───────────────────────────────────────────────────
@@ -330,8 +335,14 @@ const kartLok = lokalitetar
       // Lusegrensa er ikkje konstant gjennom vindauget: 0,2 i veke 16-21 sør og
       // 21-26 nord. Ei kurve med éi grenselinje over åtte veker viser feil grense
       // for delar av perioden. Difor grensa per veke.
+      // Grensa per veke trengst berre når ho FAKTISK endrar seg i vindauget
+      // (0,2 i veke 16-21 sør og 21-26 nord). Utanom våren er alle åtte like,
+      // og 27 kB med identiske tal hjelper ingen.
       ...(harHistorikk
-        ? { grh: veker.map((v) => lusegrense(l.fylkenr, v.aar, v.uke).verdi) }
+        ? (() => {
+            const g = veker.map((v) => lusegrense(l.fylkenr, v.aar, v.uke).verdi);
+            return new Set(g).size > 1 ? { grh: g } : {};
+          })()
         : {}),
     };
   });

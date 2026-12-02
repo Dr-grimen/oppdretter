@@ -97,9 +97,20 @@ export function lesSonerMedStatus(mappe: string, no = new Date()): { soner: MedB
 }
 
 /** Display geometries are original WGS84 GeoJSON, with provenance and dates. */
+/**
+ * Kuttar koordinatane til fire desimalar, om lag 11 meter. Kjelda leverer
+ * seks desimalar — ti centimeter — på ei sonegrense som uansett er juridisk
+ * definert i ei forskrift, ikkje i kartet. Sparar ein tredel av vekta.
+ */
+function rundGeometri(g: Geometri): Geometri {
+  const r = (v: unknown): unknown =>
+    typeof v === "number" ? Math.round(v * 1e4) / 1e4 : Array.isArray(v) ? v.map(r) : v;
+  return { ...g, coordinates: r(g.coordinates) } as Geometri;
+}
+
 export function sonerGeo(soner: MedBoks<Sone>[]) {
   return soner.map(({ verdi: s, geometri }) => ({
-    type: s.type, forskrift: s.forskrift, geometry: geometri,
+    type: s.type, forskrift: s.forskrift, geometry: rundGeometri(geometri),
     fra: s.frå, til: s.til, namn: s.namn, lenkje: s.lenkje,
   }));
 }
