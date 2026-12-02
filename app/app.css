@@ -60,3 +60,20 @@
 .toast-action{margin-left:10px;padding:5px 12px;border-radius:6px;background:var(--green);
   color:white;font-size:12px;font-weight:600;border:0}
 .toast-action:hover{filter:brightness(1.1)}
+
+/* Leverandørane samanfalda — dei var 59 % av Min fjord på telefon. */
+.leverandorar{padding:0!important}
+.leverandor-topp{display:flex;align-items:center;justify-content:space-between;gap:14px;
+  width:100%;padding:19px 21px;text-align:left;font-size:15px;color:var(--ink)}
+.leverandor-topp b{font-family:Manrope,system-ui,sans-serif;font-weight:700;letter-spacing:-.3px}
+.leverandor-topp:hover{background:var(--green-light)}
+.leverandor-pil{font-size:22px;color:var(--muted);transition:transform .18s}
+.leverandor-topp.open .leverandor-pil{transform:rotate(90deg)}
+#leverandorInnhald{padding:0 21px 19px}
+
+/* Søkefelt i boksen for nye brukarar. */
+.fjord-sok{display:flex;align-items:center;gap:11px;margin:14px 0 4px;padding:11px 14px;
+  border:1px solid var(--border);border-radius:9px;background:white;color:var(--muted)}
+.fjord-sok>span{font-size:22px;line-height:1}
+.fjord-sok input{flex:1;min-width:0;border:0;background:none;outline:none;
+  font-size:16px;color:var(--ink)}
