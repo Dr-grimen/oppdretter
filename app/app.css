@@ -77,3 +77,16 @@
 .fjord-sok>span{font-size:22px;line-height:1}
 .fjord-sok input{flex:1;min-width:0;border:0;background:none;outline:none;
   font-size:16px;color:var(--ink)}
+
+/* Nabotala ved sida av ditt eige tal, i den mørke boksen. */
+.fjord-home-naboar{display:flex;gap:16px;margin:14px 0 4px;padding-top:14px;
+  border-top:1px solid rgba(255,255,255,.14)}
+.fjord-home-naboar>div{display:flex;flex-direction:column;gap:2px}
+.fjord-home-naboar b{font-size:21px;font-weight:700;line-height:1;
+  font-family:Manrope,system-ui,sans-serif;color:#eafaf3}
+.fjord-home-naboar span{font-size:10.5px;color:#9ec3bb;line-height:1.3}
+.fjord-home-naboar .over b{color:#ffb4a6}
+@media(max-width:720px){
+  .fjord-home-naboar{gap:22px}
+  .fjord-home-naboar b{font-size:24px}
+}

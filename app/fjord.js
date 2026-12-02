@@ -13,7 +13,14 @@
     if (!anchor || ![10, 20, 30, 50].includes(radius)) return null;
     const neighbors = locations.filter(l => l.n !== anchorId && l.lf !== false)
       .map(l => ({ l, d: distance(anchor, l) })).filter(x => x.d <= radius)
-      .sort((a, b) => a.d - b.d || a.l.n - b.l.n);
+      // Lusetal forst, hogaste overst, sa resten etter avstand. Med «naeraste
+      // forst» la anlegg utan tal overst og det forste ein sag var strekar.
+      .sort((a, b) => {
+        const ha = observed(a.l.lus), hb = observed(b.l.lus);
+        if (ha !== hb) return ha ? -1 : 1;
+        if (ha && a.l.lus !== b.l.lus) return b.l.lus - a.l.lus;
+        return a.d - b.d || a.l.n - b.l.n;
+      });
     const reported = neighbors.filter(x => observed(x.l.lus));
     return {
       anchor, neighbors, reported: reported.length, total: neighbors.length,
