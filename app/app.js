@@ -14,7 +14,12 @@ const paths = {map:'<path d="m3 5 6-2 6 2 6-2v16l-6 2-6-2-6 2V5Z"/><path d="M9 3
 paths.news='<path d="M4 5h11a1 1 0 0 1 1 1v12H5a1 1 0 0 1-1-1z"/><path d="M16 9h3a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1h-3"/><path d="M7 8h5M7 11h5M7 14h3"/>';
 function icon(k){return '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">'+(paths[k]||paths.grid)+'</svg>';}
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
-function title(s){return String(s||'').toLocaleLowerCase('nb-NO').replace(/(^|[\s-])\p{L}/gu,c=>c.toLocaleUpperCase('nb-NO')).replace(/\bAs\b/g,'AS');}
+/* «MØRE OG ROMSDAL» vart «Møre Og Romsdal», og «MOWI ASA» vart «Mowi Asa».
+   Smaaord er sma inni eit namn men store forst, og selskapsformene er store. */
+function title(s){return String(s||'').toLocaleLowerCase('nb-NO')
+  .replace(/(^|[\s-])\p{L}/gu,c=>c.toLocaleUpperCase('nb-NO'))
+  .replace(/(?!^)\b(Og|I|P\u00e5|For|Med|Til|Av|Ved|Mot)\b/g,m=>m.toLocaleLowerCase('nb-NO'))
+  .replace(/\b(As|Asa|Ans|Da|Sa|Ba)\b/g,m=>m.toLocaleUpperCase('nb-NO'));}
 const healthNames={PANKREASSYKDOM:'Pankreassjukdom (PD)','INFEKSIØS_LAKSEANEMI':'Infeksiøs lakseanemi (ILA)',BAKTERIELL_NYRESYKE:'Bakteriell nyresjuke',FRANCISELLOSE:'Francisellose',SYSTEMISK_INFEKSJON_MED_FLAVOBACTERIUM_PSYCHROPHILUM:'Infeksjon med Flavobacterium psychrophilum',MEKANISK_BEHANDLING:'Mekanisk behandling',TERMISK_BEHANDLING:'Termisk behandling',FERSKVANNSBEHANDLING:'Ferskvassbehandling',FORBEHANDLING:'Fôrbehandling',BADEBEHANDLING:'Badebehandling',ANNEN_BEHANDLING:'Anna behandling',PD_SAV2:'SAV2',PD_SAV3:'SAV3'};
 function healthLabel(s){return healthNames[s]||title(String(s||'').replaceAll('_',' '));}
 function hasPDorILA(s){return /^(PD|ILA|PANKREASSYKDOM|INFEKSIØS_LAKSEANEMI)/.test(s.type||'')||/^PD_/.test(s.subtype||'');}
@@ -28,7 +33,8 @@ const saved=load('oppdretter.mine',[]), savedRegion=load('oppdretter.po',null);
 /* 80 hendingar er 20 000 px pa telefon, altsa 25 skjermar for ein nar
    «Vis fleire»-knappen. Pa smal skjerm viser vi faerre om gongen. */
 function sidelengd(){return window.innerWidth<=720?20:80;}
-const S={bransje:'nytt',velkomstPo:null,view:'fjord',fjordAnchor:load('oppdretter.fjord',null),fjordMap:false,fjordAll:false,fjordHealth:'all',supplierCategory:'all',region:Number.isInteger(savedRegion)&&D.po.some(p=>p.id===savedRegion)?savedRegion:null,q:'',filter:'all',favorite:Array.isArray(saved)?[...new Set(saved.filter(n=>Number.isInteger(n)))]:[],selected:null,boat:null,base:'kart',layers:{sites:true,boats:false,areas:false,pd:true,ila:true,pdarea:false,bwDisease:true,ila10km:false},radius:20,limit:sidelengd(),eventType:'all',segment:'alle',boatType:'approved',center:null};
+const FYLKESORDEN=['AGDER','ROGALAND','VESTLAND','M\u00d8RE OG ROMSDAL','TR\u00d8NDELAG','NORDLAND','TROMS','FINNMARK'];
+const S={bransje:'nytt',velkomstFylke:null,velkomstKommune:null,view:'fjord',fjordAnchor:load('oppdretter.fjord',null),fjordMap:false,fjordAll:false,fjordHealth:'all',supplierCategory:'all',region:Number.isInteger(savedRegion)&&D.po.some(p=>p.id===savedRegion)?savedRegion:null,q:'',filter:'all',favorite:Array.isArray(saved)?[...new Set(saved.filter(n=>Number.isInteger(n)))]:[],selected:null,boat:null,base:'kart',layers:{sites:true,boats:false,areas:false,pd:true,ila:true,pdarea:false,bwDisease:true,ila10km:false},radius:20,limit:sidelengd(),eventType:'all',segment:'alle',boatType:'approved',center:null};
 let map=null,tile=null,siteLayer=null,boatLayer=null,areaLayer=null,zoneLayer=null,ringLayer=null,resize=null,timer=null,toastTimer=null;
 let sourceWarning='',fetchingAIS=false,lastAISFetch=0,aisRefreshed=false;
 function state(l){if(l.lf===false)return 'other';if(l.gr==null)return 'unknown';if(l.lus==null||!Number.isFinite(l.lus))return 'unknown';if(l.lus>=l.gr)return 'over';if(l.lus>=l.gr*.6)return 'near';return 'ok';}
@@ -203,12 +209,27 @@ function drawFjord(){
     .sort((a,b)=>{const pa=String(a.nm).toLowerCase().startsWith(query),pb=String(b.nm).toLowerCase().startsWith(query);
       return pa!==pb?(pa?-1:1):String(a.nm).localeCompare(b.nm,'nb');}).slice(0,10):[];
   /* Forst viste vi dei storste anlegga i landet. For ein pa Vestlandet var
-     det Karlsoy, Frøya og Senja — rein stoy. No vel ein omrade forst. */
-  const valtOmrade=S.velkomstPo;
-  const iOmrade=valtOmrade!=null
-    ? locations.filter(l=>l.lf!==false&&l.po===valtOmrade)
-        .sort((x,y)=>String(x.nm).localeCompare(y.nm,'nb')).slice(0,12)
+     det Karlsoy, Froya og Senja — rein stoy. Sa viste vi 12 anlegg i valt
+     produksjonsomrade, men omrade 3 har 153 og Storevikholmen er nr. 123
+     alfabetisk: Sondre ville ikkje funne sitt eige anlegg.
+     No: fylke -> kommune. Fylke fordi KVART anlegg har eit — produksjons-
+     omradet manglar for anlegget som ligg 150 km til havs, utanfor alle
+     dei 13 omrada, og det anlegget var difor umogleg a finne — fordi
+     det er 8 knappar og
+     ikkje 13, og fordi lusegrensa til vanleg folgjer fylket. Storste
+     fylke+kommune er 36 anlegg, som er ei liste ein kan lesa. */
+  const valtFylke=S.velkomstFylke, valtKommune=S.velkomstKommune;
+  const iFylket=valtFylke?locations.filter(l=>l.lf!==false&&l.f===valtFylke):[];
+  const kommunar=[...new Set(iFylket.map(l=>l.km).filter(Boolean))]
+    .sort((x,y)=>String(x).localeCompare(y,'nb'));
+  const iKommunen=valtKommune
+    ? iFylket.filter(l=>l.km===valtKommune).sort((x,y)=>String(x.nm).localeCompare(y.nm,'nb'))
     : [];
+  const fylke=[...new Set(locations.filter(l=>l.lf!==false).map(l=>l.f).filter(Boolean))]
+    /* Sor til nord, slik kysten ligg. Eit fylke eg ikkje kjenner (dei blir
+       delte og slegne saman) hamnar bakerst i staden for a forsvinne. */
+    .sort((x,y)=>{const a=FYLKESORDEN.indexOf(x),b=FYLKESORDEN.indexOf(y);
+      return (a<0?99:a)-(b<0?99:b)||String(x).localeCompare(y,'nb');});
   const rad=l=>'<button class="site-row" data-fjord-anchor="'+l.n+'"><span class="site-info"><b>'+
     esc(title(l.nm))+'</b><small>'+esc(title(l.km))+' \u00b7 '+esc(title(l.s))+'</small></span><span>Vel \u2192</span></button>';
   $('content').innerHTML='<section class="velkomst">'+
@@ -224,14 +245,24 @@ function drawFjord(){
     (query
       ? (treff.length?treff.map(rad).join(''):'<p class="small-copy">Fann ingen anlegg som heiter <b>'+esc(S.q.trim())+'</b>. '+
         'Pr\u00f8v kommunen, selskapet eller lokalitetsnummeret i staden.</p>')
-      : '<div class="section-label velkomst-skilje">ELLER VEL OMR\u00c5DET DITT</div>'+
-      '<div class="velkomst-po">'+D.po.slice().sort((x,y)=>x.id-y.id).map(p=>
-        '<button data-velkomst-po="'+p.id+'" class="'+(valtOmrade===p.id?'active':'')+'">'+
-        p.id+' \u00b7 '+esc(p.nm)+'</button>').join('')+'</div>'+
-      (valtOmrade!=null
-        ? (iOmrade.length?iOmrade.map(rad).join('')
-            :'<p class="small-copy">Ingen laksefiskanlegg registrerte i dette omr\u00e5det.</p>')
-        : ''))+
+      : (valtFylke==null
+        ? '<div class="section-label velkomst-skilje">ELLER VEL FYLKET DITT</div>'+
+          '<div class="velkomst-val">'+fylke.map(f=>
+            '<button data-velkomst-fylke="'+esc(f)+'">'+esc(title(f))+' <i>'+
+            locations.filter(l=>l.lf!==false&&l.f===f).length+'</i></button>').join('')+'</div>'
+        : /* Nar eit fylke er valt, skal dei sju andre ut av vegen. Elles la
+             forste anlegg 824 px nede pa ein 812 px skjerm, og det sag ut som
+             om ingenting skjedde. */
+          '<div class="velkomst-valt"><span><b>'+esc(title(valtFylke))+'</b>'+
+          (valtKommune?' \u00b7 '+esc(title(valtKommune)):'')+'</span>'+
+          '<button data-velkomst-fylke="">Byt fylke</button></div>'+
+          (valtKommune==null
+            ? '<div class="section-label velkomst-skilje">VEL KOMMUNE ('+iFylket.length+' anlegg)</div>'+
+              '<div class="velkomst-val">'+kommunar.map(k=>
+                '<button data-velkomst-kommune="'+esc(k)+'">'+esc(title(k))+' <i>'+
+                iFylket.filter(l=>l.km===k).length+'</i></button>').join('')+'</div>'
+            : (iKommunen.length?iKommunen.map(rad).join('')
+                :'<p class="small-copy">Ingen laksefiskanlegg her.</p>'))))+
     '<p class="small-copy velkomst-botn">Du kan byte anlegg n\u00e5r som helst. '+
     'Vil du heller sj\u00e5 heile kysten, finn du <b>Kart</b> nedst p\u00e5 skjermen.</p>'+
     '</section>';
@@ -338,18 +369,21 @@ async function refreshAIS(){
  finally{clearTimeout(timeout);fetchingAIS=false;draw();}
 }
 function reset(){S.fjordMap=false;S.q='';$('search').value='';S.region=null;S.filter='all';S.eventType='all';S.boatType='approved';S.limit=sidelengd();S.selected=null;S.boat=null;save('oppdretter.po',null);draw();fitMap();}
-document.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.velkomstPo){S.velkomstPo=Number(b.dataset.velkomstPo);drawFjord();return;}
+document.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;if('velkomstFylke' in b.dataset){S.velkomstFylke=b.dataset.velkomstFylke||null;S.velkomstKommune=null;drawFjord();return;}
+ if(b.dataset.velkomstKommune){S.velkomstKommune=b.dataset.velkomstKommune;drawFjord();return;}
  if(b.dataset.fjordAnchor){chooseFjord(Number(b.dataset.fjordAnchor));return;}if(b.dataset.fjordRadius){S.radius=Number(b.dataset.fjordRadius);S.fjordAll=false;drawFjord();return;}if(b.dataset.supplierCategory){S.supplierCategory=b.dataset.supplierCategory;drawFjord();return;}if(b.dataset.fjordHealth){S.fjordHealth=b.dataset.fjordHealth;drawFjord();return;}if(b.dataset.view){go(b.dataset.view);return;}if(b.dataset.site){selectSite(Number(b.dataset.site));return;}if(b.dataset.boat){selectBoat(Number(b.dataset.boat));return;}if(b.dataset.favorite){toggleFavorite(Number(b.dataset.favorite));return;}if(b.dataset.filter){if(b.dataset.filter==='redarea')S.layers.areas=true;if(b.dataset.filter==='disease'){S.layers.pd=true;S.layers.ila=true;}if(S.view==='fartoy')S.boatType=b.dataset.filter;else if(S.view==='hendingar')S.eventType=b.dataset.filter;else S.filter=b.dataset.filter;S.selected=null;S.boat=null;S.limit=sidelengd();draw();return;}if(b.dataset.base){S.base=b.dataset.base;setBase();drawMapLayers();document.querySelectorAll('[data-base]').forEach(x=>{x.classList.toggle('active',x.dataset.base===S.base);x.setAttribute('aria-pressed',String(x.dataset.base===S.base));});return;}if(b.dataset.zoom){if(b.dataset.zoom==='in')map?.zoomIn();if(b.dataset.zoom==='out')map?.zoomOut();if(b.dataset.zoom==='fit')fitMap();return;}if(b.dataset.radius){S.radius=Number(b.dataset.radius);drawHeader();drawInspector();drawMapLayers();return;}switch(b.dataset.action){case 'fjord-map':showFjordMap();break;case 'fjord-more':S.fjordAll=true;drawFjord();break;case 'leverandor-opne':{const d=document.getElementById('leverandorInnhald');if(d){d.hidden=!d.hidden;b.setAttribute('aria-expanded',String(!d.hidden));b.classList.toggle('open',!d.hidden);}break;}case 'nabo-meir':{const d=document.getElementById('naboMeir');if(d){d.hidden=false;b.remove();}break;}case 'sources':go('kjelder');break;case 'reload':window.location.reload();break;case 'reset':reset();break;case 'clear-search':S.q='';$('search').value='';draw();break;case 'close-detail':S.selected=null;S.boat=null;history.replaceState(null,'','#'+S.view);drawInspector();drawMapLayers();break;case 'more':S.limit+=sidelengd();S.view==='anlegg'?drawTable():drawEvents();break;case 'export':exportCsv();break;case 'refresh-ais':await refreshAIS();break;case 'share':{const url=new URL(location.href);url.hash='anlegg/'+S.selected;try{await navigator.clipboard.writeText(url.href);toast('Lenka til anlegget er kopiert.');}catch{history.replaceState(null,'',url.href);toast('Lenka ligg no i adresselinja og kan delast.');}break;}}});
 document.addEventListener('change',e=>{if(e.target.id==='fjord-anchor'){chooseFjord(Number(e.target.value));return;}if(e.target.id==='region'){S.fjordMap=false;S.region=e.target.value?Number(e.target.value):null;save('oppdretter.po',S.region);S.selected=null;S.boat=null;S.limit=sidelengd();draw();fitMap();}if(e.target.dataset.layer){S.layers[e.target.dataset.layer]=e.target.checked;if(e.target.dataset.layer==='boats')S.boatsValt=e.target.checked;drawMapLayers();}if(e.target.id==='segment'){S.segment=e.target.value;drawEvents();}});
 $('search').addEventListener('input',e=>{clearTimeout(timer);const q=e.target.value;timer=setTimeout(()=>{S.q=q.trim();S.limit=sidelengd();S.selected=null;S.boat=null;draw();if(S.q&&S.view!=='fjord')fitMap();},220);});
 document.addEventListener('keydown',e=>{if(e.key==='/'&&!['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName)){e.preventDefault();$('search').focus();}if(e.key==='Escape'){S.selected=null;S.boat=null;drawInspector();drawMapLayers();}});
 window.addEventListener('online',drawNotice);window.addEventListener('offline',drawNotice);/* Lukk og opne appen er ikkje noko ein ber folk gjere. Gi dei ein knapp. */
 window.addEventListener('oppdretter:update',()=>toast('Ei ny utgåve er klar.',{tekst:'Oppdater',handling:()=>(window.oppdretterOppdater||(()=>location.reload()))()}));
-let opneVedLasting=null;
+let opneVedLasting=null,ukjentAnlegg=null;
 /* Ei lenkje til eit anlegg ma alltid vinne over startvisinga. Da eg gjorde
    Min fjord til start, sette #anlegg/<nr> framleis berre S.selected, og
    fjorden vann. Lenkjer til anlegg slutta a virke same dag. */
-const hash=location.hash.slice(1);if(hash.startsWith('anlegg/')){const l=byId.get(Number(hash.split('/')[1]));if(l){S.view='kart';S.selected=l.n;S.center={lat:l.la,lng:l.lo,zoom:11};opneVedLasting=l.n;}}else if(hash.startsWith('fartoy/')){const f=vessels.find(f=>f.m===Number(hash.split('/')[1]));if(f){S.view='fartoy';S.boat=f.m;S.center={lat:f.la,lng:f.lo,zoom:11};}}else if(nav.some(n=>n[0]===hash))S.view=hash;
+const hash=location.hash.slice(1);if(hash.startsWith('anlegg/')){const l=byId.get(Number(hash.split('/')[1]));if(l){S.view='kart';S.selected=l.n;S.center={lat:l.la,lng:l.lo,zoom:11};opneVedLasting=l.n;}
+ /* Eit lokalitetsnummer som ikkje finst gav Min fjord utan eit ord. */
+ else{ukjentAnlegg=Number(hash.split('/')[1]);}}else if(hash.startsWith('fartoy/')){const f=vessels.find(f=>f.m===Number(hash.split('/')[1]));if(f){S.view='fartoy';S.boat=f.m;S.center={lat:f.la,lng:f.lo,zoom:11};}}else if(nav.some(n=>n[0]===hash))S.view=hash;
 document.querySelector('.brand').addEventListener('click',e=>{e.preventDefault();go('kart');});
 draw();
 /* Pa telefon ligg detaljpanelet 1220 px nede og skjermen er 812 px hog.
@@ -357,6 +391,7 @@ draw();
 /* Kartet kallar invalidateSize og fitBounds etter teikning, og det rullar
    sida tilbake til toppen. Difor to forsok: eitt med ein gong og eitt etter
    at kartet har sett seg. */
+if(ukjentAnlegg!==null)setTimeout(()=>toast('Fann ikkje anlegg '+ukjentAnlegg+'. Det kan vere nedlagt eller teke ut av registeret.'),600);
 if(opneVedLasting!==null&&window.innerWidth<=720){
  const rullTilPanel=()=>{const e=document.getElementById('inspector');
   if(e)window.scrollTo({top:window.scrollY+e.getBoundingClientRect().top-8,behavior:'instant'});};

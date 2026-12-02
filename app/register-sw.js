@@ -23,10 +23,15 @@
         } catch { return null; }
       };
       const announce = async () => {
-        if (!registration.waiting) return;
+        const ventar = registration.waiting;
+        if (!ventar) return;
         const [mi, ventande] = [sideVersjon(), await ventandeVersjon()];
+        // Fetchen over tek tid. I mellomtida kan den ventande utgåva ha teke
+        // over av seg sjølv, og da er registration.waiting null. Fyrste gongen
+        // appen blir installert kasta dette «Cannot read properties of null».
+        if (registration.waiting !== ventar) return;
         if (mi && ventande && mi === ventande) {
-          registration.waiting.postMessage({ type: 'SKIP_WAITING' });
+          ventar.postMessage({ type: 'SKIP_WAITING' });
           return;
         }
         document.documentElement.dataset.updateAvailable = 'true';
