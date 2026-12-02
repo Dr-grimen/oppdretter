@@ -31,7 +31,8 @@ export async function hentSjukdom(): Promise<Sjukdomstilfelle[]> {
 
 /** A missing closing date means no closure is recorded, not proven infection. */
 export function sjukdomDetalj(s: Sjukdomstilfelle) {
-  return { id: s.id, type: s.sykdomstype, subtype: s.sykdomssubtype,
+  // Mattilsynet sin id er ein UUID som appen aldri les. 188 av dei er 7 kB.
+  return { type: s.sykdomstype, subtype: s.sykdomssubtype,
     varsla: s.varslingsdato, paavist: s.diagnosedato, avslutta: s.avslutningsdato };
 }
 

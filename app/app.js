@@ -28,7 +28,7 @@ const saved=load('oppdretter.mine',[]), savedRegion=load('oppdretter.po',null);
 /* 80 hendingar er 20 000 px pa telefon, altsa 25 skjermar for ein nar
    «Vis fleire»-knappen. Pa smal skjerm viser vi faerre om gongen. */
 function sidelengd(){return window.innerWidth<=720?20:80;}
-const S={bransje:'nytt',view:'kart',fjordAnchor:load('oppdretter.fjord',null),fjordMap:false,fjordAll:false,fjordHealth:'all',supplierCategory:'all',region:Number.isInteger(savedRegion)&&D.po.some(p=>p.id===savedRegion)?savedRegion:null,q:'',filter:'all',favorite:Array.isArray(saved)?[...new Set(saved.filter(n=>Number.isInteger(n)))]:[],selected:null,boat:null,base:'kart',layers:{sites:true,boats:false,areas:false,pd:true,ila:true,pdarea:false,bwDisease:true,ila10km:false},radius:20,limit:sidelengd(),eventType:'all',segment:'alle',boatType:'approved',center:null};
+const S={bransje:'nytt',view:'fjord',fjordAnchor:load('oppdretter.fjord',null),fjordMap:false,fjordAll:false,fjordHealth:'all',supplierCategory:'all',region:Number.isInteger(savedRegion)&&D.po.some(p=>p.id===savedRegion)?savedRegion:null,q:'',filter:'all',favorite:Array.isArray(saved)?[...new Set(saved.filter(n=>Number.isInteger(n)))]:[],selected:null,boat:null,base:'kart',layers:{sites:true,boats:false,areas:false,pd:true,ila:true,pdarea:false,bwDisease:true,ila10km:false},radius:20,limit:sidelengd(),eventType:'all',segment:'alle',boatType:'approved',center:null};
 let map=null,tile=null,siteLayer=null,boatLayer=null,areaLayer=null,zoneLayer=null,ringLayer=null,resize=null,timer=null,toastTimer=null;
 let sourceWarning='',fetchingAIS=false,lastAISFetch=0,aisRefreshed=false;
 function state(l){if(l.lf===false)return 'other';if(l.gr==null)return 'unknown';if(l.lus==null||!Number.isFinite(l.lus))return 'unknown';if(l.lus>=l.gr)return 'over';if(l.lus>=l.gr*.6)return 'near';return 'ok';}
@@ -68,7 +68,14 @@ function drawNotice(){const stale=Date.now()-parseTime(D.bygd)>36*3600000;const 
    kvar dag laerer han berre a oversja gule felt. Berre heilt feila kjelder
    er verdt eit varsel; resten star pa Datakjelder. */
 const failed=Object.entries(D.kjelder||{}).filter(([,s])=>s.status==='feila');if(failed.length)messages.push(failed.length===1?'Éi datakjelde kunne ikkje hentast. Sjå datastatus.':failed.length+' datakjelder kunne ikkje hentast. Sjå datastatus.');$('notice').innerHTML=messages.map(t=>'<div class="banner">'+esc(t)+'<button data-view="kjelder">Datastatus ↗</button></div>').join('');$('update-badge').textContent=(stale?'Sist henta ':'Oppdatert ')+age(D.bygd);$('update-badge').classList.toggle('stale',stale);}
-function drawHeader(){drawNav();drawMetrics();drawNotice();const item=nav.find(n=>n[0]===S.view);$('page-title').textContent=item[1];$('breadcrumb').textContent=item[1];$('page-description').textContent={kart:'Anlegga, fiskehelsa og trafikken. På same kart.',anlegg:'Alle lokalitetane. Tala som betyr noko.',fartoy:'Brønnbåtar og fartøy rundt anlegga.',hendingar:'Endringar i fiskehelse, behandlingar og søknader.',fjord:'Lusetal hos naboane. Leverandørar for området ditt.',kjelder:'Kvar tala kjem frå. Og kva dei kan fortelje.'}[S.view];
+function drawHeader(){drawNav();drawMetrics();drawNotice();const item=nav.find(n=>n[0]===S.view);
+ /* Fore du har valt anlegg gir «Min fjord \u2014 leverandorar for omradet ditt»
+    inga meining. Da er dette ein velkomst, ikkje ei side om fjorden din. */
+ const nyBrukar=S.view==='fjord'&&!harValtAnlegg()&&!S.favorite.some(n=>byId.has(n));
+ $('page-title').textContent=nyBrukar?'Velkomen':item[1];
+ $('breadcrumb').textContent=nyBrukar?'Kom i gang':item[1];
+ if(nyBrukar){$('eyebrow').textContent='OPPDRETTER \u00b7 OPNE DATA OM NORSK HAVBRUK';}
+$('page-description').textContent=nyBrukar?'Lusetal, sjukdom og b\u00e5ttrafikk for anlegget ditt og naboane.':{kart:'Anlegga, fiskehelsa og trafikken. På same kart.',anlegg:'Alle lokalitetane. Tala som betyr noko.',fartoy:'Brønnbåtar og fartøy rundt anlegga.',hendingar:'Endringar i fiskehelse, behandlingar og søknader.',fjord:'Lusetal hos naboane. Leverandørar for området ditt.',kjelder:'Kvar tala kjem frå. Og kva dei kan fortelje.'}[S.view];
  $('region').innerHTML='<option value="">Heile Noreg</option>'+[...D.po].sort((a,b)=>a.id-b.id).map(p=>'<option value="'+p.id+'" '+(S.region===p.id?'selected':'')+'>PO '+p.id+' · '+esc(p.nm)+'</option>').join('');
  const chips=S.view==='fartoy'?[['all','Alle fartøy'],['approved','Godkjende brønnbåtar'],['near','Nær anlegg']]:S.view==='hendingar'?[['all','Alle'],['lus','Lakselus'],['behandling','Behandling'],['sjukdom','Sjukdom'],['soknad','Søknader']]:[['all','Alle anlegg'],['over','Ved/over grensa'],['disease','PD / ILA'],['redarea','Raude område'],['favorites','★ Mine anlegg'],['unknown','Utan lusetal']];
  $('quick-filters').innerHTML=['kjelder','bransje'].includes(S.view)?'':chips.map(([k,n])=>'<button class="chip '+((S.view==='fartoy'?S.boatType:S.view==='hendingar'?S.eventType:S.filter)===k?'active':'')+'" data-filter="'+k+'" aria-pressed="'+((S.view==='fartoy'?S.boatType:S.view==='hendingar'?S.eventType:S.filter)===k)+'">'+n+'</button>').join('');
@@ -152,6 +159,9 @@ const supplierCategories={all:'Alle tenester',bronnbat:'Brønnbåt',avlusing:'Av
    anlegg i Fitjar, og ein brukar i Finnmark har ingenting der a gjere.
    No: anlegget du har valt, eller eit du folgjer. Elles ingenting — og
    drawFjord ber deg velje. */
+/* Ein oppdrettar har eitt sporsmal: korleis star det til hos meg og naboane.
+   Har han valt anlegg, startar appen der. Har han ikkje, spor vi forst. */
+function harValtAnlegg(){return S.fjordAnchor!==null&&byId.has(S.fjordAnchor);}
 function fjordAnchor(){return byId.get(S.fjordAnchor)||byId.get(S.favorite.find(n=>byId.has(n)))||null;}
 function fjordSummary(){return window.OppdretterFjord.summarize(locations,fjordAnchor()?.n,S.radius,D.veker);}
 function chooseFjord(n){if(!byId.has(n))return;S.fjordAnchor=n;S.q='';$('search').value='';S.fjordAll=false;save('oppdretter.fjord',n);go('fjord');}
@@ -185,20 +195,32 @@ function supplierCards(anchor){
 function drawFjord(){
  const f=fjordSummary();
  if(!f){
-  /* Forste gong har ingen valt noko. Gi dei sokefeltet og dei storste
-     anlegga i landet a starte fra, ikkje berre ei oppmoding om a soke. */
+  /* Forste moete med appen. Ein oppdrettar har eitt sporsmal, og han skal
+     sleppe a leite etter det i eit nasjonalt kart med 1 383 prikkar. */
   const query=S.q.trim().toLowerCase();
-  const treff=query?locations.filter(l=>[l.nm,l.n,l.km,l.s].join(' ').toLowerCase().includes(query)).slice(0,10):[];
+  const treff=query?locations.filter(l=>l.lf!==false&&[l.nm,l.n,l.km,l.s].join(' ').toLowerCase().includes(query)).slice(0,10):[];
   const forslag=locations.filter(l=>l.lus!=null&&l.lf!==false).sort((x,y)=>(y.k||0)-(x.k||0)).slice(0,6);
-  $('content').innerHTML='<section class="fjord-search-panel"><h2>Kva anlegg driv du?</h2>'+
-   '<label class="fjord-sok"><span aria-hidden="true">\u2315</span><input type="search" id="fjordSok" placeholder="S\u00f8k etter anlegg, selskap eller kommune\u2026" autocomplete="off" aria-label="S\u00f8k etter anlegget ditt" value="'+esc(S.q)+'"></label>'+
-   '<p class="small-copy">Vel eitt, så viser vi lusetala hos naboane rundt det. Du kan byte når som helst.</p>'+
-   (query?(treff.length?treff.map(l=>'<button class="site-row" data-fjord-anchor="'+l.n+'"><span class="site-info"><b>'+esc(title(l.nm))+'</b><small>'+esc(title(l.km))+' \u00b7 '+esc(title(l.s))+'</small></span><span>Vel \u2192</span></button>').join(''):'<p class="small-copy">Ingen anlegg passar søket.</p>')
-    :'<div class="section-label" style="margin-top:18px">ELLER VEL EITT AV DESSE</div>'+
-      forslag.map(l=>'<button class="site-row" data-fjord-anchor="'+l.n+'"><span class="site-info"><b>'+esc(title(l.nm))+'</b><small>'+esc(title(l.km))+' \u00b7 '+esc(title(l.s))+'</small></span><span>Vel \u2192</span></button>').join(''))+
-   '</section>';
+  const rad=l=>'<button class="site-row" data-fjord-anchor="'+l.n+'"><span class="site-info"><b>'+
+    esc(title(l.nm))+'</b><small>'+esc(title(l.km))+' \u00b7 '+esc(title(l.s))+'</small></span><span>Vel \u2192</span></button>';
+  $('content').innerHTML='<section class="velkomst">'+
+    '<div class="velkomst-topp">'+
+      '<span class="section-label">LUSETAL FR\u00c5 MATTILSYNET \u00b7 VEKE '+D.veke.uke+'</span>'+
+      '<h2>Kva anlegg driv du?</h2>'+
+      '<p>Vel anlegget ditt \u00e9in gong. D\u00e5 ser du ditt eige lusetal, kva naboane ligg p\u00e5, '+
+      'og kven som er over grensa \u2014 kvar gong du opnar appen.</p>'+
+    '</div>'+
+    '<label class="fjord-sok"><span aria-hidden="true">\u2315</span>'+
+      '<input type="search" id="fjordSok" placeholder="Skriv namnet p\u00e5 anlegget\u2026" '+
+      'autocomplete="off" aria-label="S\u00f8k etter anlegget ditt" value="'+esc(S.q)+'"></label>'+
+    (query
+      ? (treff.length?treff.map(rad).join(''):'<p class="small-copy">Ingen anlegg passar s\u00f8ket.</p>')
+      : '<div class="section-label velkomst-skilje">ELLER VEL EITT AV DESSE</div>'+forslag.map(rad).join(''))+
+    '<p class="small-copy velkomst-botn">Du kan byte anlegg n\u00e5r som helst. '+
+    'Vil du heller sj\u00e5 heile kysten, finn du <b>Kystoversikt</b> i menyen.</p>'+
+    '</section>';
   const sf=document.getElementById('fjordSok');
-  if(sf){sf.oninput=e=>{S.q=e.target.value;clearTimeout(timer);timer=setTimeout(()=>{drawFjord();document.getElementById('fjordSok')?.focus();},200);};}
+  if(sf){sf.oninput=e=>{S.q=e.target.value;clearTimeout(timer);
+    timer=setTimeout(()=>{drawFjord();document.getElementById('fjordSok')?.focus();},200);};}
   return;
  }
  const a=f.anchor, query=S.q.trim().toLowerCase();
