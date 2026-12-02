@@ -25,7 +25,7 @@ function age(t){const mins=Math.max(0,(Date.now()-parseTime(t))/60000);return !N
 function load(key,def){try{return JSON.parse(localStorage.getItem(key))??def;}catch{return def;}}
 function save(key,v){try{localStorage.setItem(key,JSON.stringify(v));}catch{toast('Nettlesaren kan ikkje lagre favorittane. Dei verkar til du lukkar sida.');}}
 const saved=load('oppdretter.mine',[]), savedRegion=load('oppdretter.po',null);
-const S={bransje:'nytt',view:'kart',fjordAnchor:load('oppdretter.fjord',11492),fjordMap:false,fjordAll:false,fjordHealth:'all',supplierCategory:'all',region:Number.isInteger(savedRegion)&&D.po.some(p=>p.id===savedRegion)?savedRegion:null,q:'',filter:'all',favorite:Array.isArray(saved)?[...new Set(saved.filter(n=>Number.isInteger(n)))]:[],selected:null,boat:null,base:'kart',layers:{sites:true,boats:false,areas:false,pd:true,ila:true,pdarea:false,bwDisease:true,ila10km:false},radius:20,limit:80,eventType:'all',segment:'alle',boatType:'approved',center:null};
+const S={bransje:'nytt',view:'kart',fjordAnchor:load('oppdretter.fjord',null),fjordMap:false,fjordAll:false,fjordHealth:'all',supplierCategory:'all',region:Number.isInteger(savedRegion)&&D.po.some(p=>p.id===savedRegion)?savedRegion:null,q:'',filter:'all',favorite:Array.isArray(saved)?[...new Set(saved.filter(n=>Number.isInteger(n)))]:[],selected:null,boat:null,base:'kart',layers:{sites:true,boats:false,areas:false,pd:true,ila:true,pdarea:false,bwDisease:true,ila10km:false},radius:20,limit:80,eventType:'all',segment:'alle',boatType:'approved',center:null};
 let map=null,tile=null,siteLayer=null,boatLayer=null,areaLayer=null,zoneLayer=null,ringLayer=null,resize=null,timer=null,toastTimer=null;
 let sourceWarning='',fetchingAIS=false,lastAISFetch=0,aisRefreshed=false;
 function state(l){if(l.lf===false)return 'other';if(l.gr==null)return 'unknown';if(l.lus==null||!Number.isFinite(l.lus))return 'unknown';if(l.lus>=l.gr)return 'over';if(l.lus>=l.gr*.6)return 'near';return 'ok';}
@@ -73,7 +73,23 @@ function drawHeader(){drawNav();drawMetrics();drawNotice();const item=nav.find(n
  $('result-count').textContent=['kjelder','bransje'].includes(S.view)?'':(S.view==='fartoy'?filteredBoats().length:S.view==='hendingar'?filteredEvents().length:filteredSites().length)+' treff';
  document.querySelector('.filterbar').hidden=['kjelder','fjord','bransje'].includes(S.view);$('metrics').hidden=['fjord','bransje'].includes(S.view);if(S.view==='fjord')$('active-search').hidden=true;if(S.fjordMap){$('active-search').hidden=false;$('active-search').innerHTML='Nærområde: <b>'+esc(title(fjordAnchor().nm))+' · '+S.radius+' km</b><button data-view="fjord">Til Min fjord →</button>';}
 }
-function rememberMap(){if(map){S.center={lat:map.getCenter().lat,lng:map.getCenter().lng,zoom:map.getZoom()};if(resize)resize.disconnect();map.stop();map.remove();map=null;}}
+/* «Cannot read properties of undefined (reading 'clearRect')» i Leaflet _redraw:
+   canvas-renderaren hadde ei teikning i ko som kom etter map.remove(). Tom
+   laga og slepp referansane FOR kartet blir fjerna. */
+function rememberMap(){if(map){S.center={lat:map.getCenter().lat,lng:map.getCenter().lng,zoom:map.getZoom()};if(resize){resize.disconnect();resize=null;}for(const lag of [siteLayer,boatLayer,areaLayer,zoneLayer,ringLayer]){try{lag&&lag.clearLayers();}catch{}}siteLayer=boatLayer=areaLayer=zoneLayer=ringLayer=null;/* Canvas-renderaren i Leaflet har ei teikning i ko via requestAnimationFrame.
+   map.remove() stoppar ikkje den koen, sa ho kjem etter at lerretet er borte
+   og feilar pa ctx.save(). Vi avlyser henne sjolve for vi fjernar kartet. */
+try{
+ const renderarar=new Set();
+ if(map._renderer)renderarar.add(map._renderer);
+ map.eachLayer(l=>{if(l._renderer)renderarar.add(l._renderer);});
+ for(const r of renderarar){
+  if(r._redrawRequest)L.Util.cancelAnimFrame(r._redrawRequest);
+  r._redrawRequest=null;
+  r._redrawBounds=null;
+ }
+}catch{}
+map.stop();map.remove();map=null;tile=null;}}
 function draw(){rememberMap();drawHeader();if(S.view==='kart'||S.view==='fartoy')drawMap();else if(S.view==='fjord')drawFjord();else if(S.view==='anlegg')drawTable();else if(S.view==='hendingar')drawEvents();else if(S.view==='bransje')drawBransje();else drawSources();}
 function go(view){clearTimeout(timer);if(!nav.some(n=>n[0]===view))return;S.view=view;S.fjordMap=false;S.limit=80;S.bransje=S.bransje||'nytt';S.q='';$('search').value='';S.filter='all';S.selected=null;S.boat=null;history.replaceState(null,'','#'+view);draw();window.scrollTo({top:0,behavior:'instant'});}
 // Overskrifta sa «NORSKEKYSTEN» sjølv når kartet var zooma inn på éin fjord.
@@ -129,7 +145,11 @@ function cleanerDetail(l){const r=l.rensefisk;if(!r)return '<div class="inspecto
 function boatOverview(){const b=filteredBoats();return '<div class="inspector-top"><div class="section-label">MARITIM TRAFIKK</div><h2>Fartøy langs kysten</h2><p class="sub">'+num(b.length)+' fartøy i utvalet · '+esc(age(D.aisTid))+'</p><div class="intro-tip">Siste innlesne posisjonar. Båtane kan ha flytta seg sidan '+date(D.aisTid,true)+'. Nye AIS-meldingar oppdaterer berre fartøya som har meldt seg i siste halvminutt.</div><button class="button full" style="margin-top:12px" data-action="refresh-ais" '+(fetchingAIS?'disabled':'')+'>'+(fetchingAIS?'Hentar posisjonar …':'↻ Hent siste AIS-meldingar')+'</button></div><div class="inspector-section"><div class="section-heading"><h3>Fartøysliste</h3><span>'+b.length+' treff</span></div>'+(D.aisFeila?'<p class="small-copy">AIS-kjelda kunne ikkje hentast ved publisering.</p>':'')+b.slice(0,60).map(f=>'<button class="site-row" data-boat="'+f.m+'"><span class="dot boat"></span><span class="site-info"><b>'+esc(title(f.nm)||'MMSI '+f.m)+'</b><small>'+(f.g==='godkjend'?'Godkjend for levande fisk':esc(f.ty||'Type ikkje stadfesta'))+' · '+esc(age(f.t))+'</small></span><span class="site-value">'+num(f.fa,1)+'<small> kn</small></span></button>').join('')+(b.length>60?'<p class="small-copy">Viser 60 av '+b.length+'. Bruk søket for å finne eit fartøy.</p>':'')+(b.length?'':'<p class="small-copy">Ingen fartøy passar filteret. Dette seier ingenting om båtar utan AIS.</p>')+'</div>';}
 function boatDetail(f){return '<div class="inspector-top"><button class="close-detail" data-action="close-detail"><span>← Til fartøyslista</span><span>×</span></button><div class="section-label">FARTØY · MMSI '+f.m+'</div><h2>'+esc(title(f.nm)||'Ukjent namn')+'</h2><p class="sub">'+esc(f.ty||'Fartøytype ikkje stadfesta')+'</p><div class="detail-actions"><span class="status-pill '+(f.g==='godkjend'?'':'unknown')+'">'+(f.g==='godkjend'?'Godkjend for levande fisk':'Type / godkjenning ikkje stadfesta')+'</span></div></div><div class="inspector-section"><div class="section-heading"><h3>Siste registrerte posisjon</h3></div><div class="detail-number">'+num(f.fa,1)+' <small>knop</small></div><p class="report-caption">'+date(f.t,true)+' · '+age(f.t)+'</p><div class="detail-grid"><div class="detail-cell"><span>Kurs over grunn</span><b>'+num(f.ku)+(f.ku!=null?'°':'')+'</b></div><div class="detail-cell"><span>Lengd</span><b>'+num(f.le,1)+(f.le!=null?' m':'')+'</b></div></div>'+row('Destinasjon (AIS)',f.de||'Ikkje oppgitt')+row('Kallesignal',f.ks||'Ukjent')+row('Breidd',f.br!=null?num(f.br,1)+' m':'Ukjent')+row('Posisjon',num(f.la,4)+'° N, '+num(f.lo,4)+'° E')+'<p class="small-copy">AIS-opplysningar er melde av fartøyet og kan innehalde feil. Posisjonen er eit stillbilete.</p></div>'+(f.ved?'<div class="inspector-section"><h3>Registrert nær anlegg</h3><button class="site-row" data-site="'+f.ved.n+'"><span class="site-info"><b>'+esc(title(f.ved.nm))+'</b><small>'+f.ved.d+' meter ved posisjonstidspunktet</small></span><span>›</span></button><p class="small-copy">Kort avstand og låg fart er ikkje dokumentasjon på besøk, behandling eller lasting.</p></div>':'')+(f.gk?'<div class="inspector-section"><h3>Mattilsynet sitt transportregister</h3>'+row('Verksemd',title(f.gk.v))+row('Godkjent til',f.gk.til||'Sjå registeret')+'<p class="small-copy">Kopla med kallesignal. Godkjenninga seier ikkje kva oppdrag båten utfører no.</p></div>':'')+'<div class="inspector-section"><h3>Opne i kjelda</h3><div class="detail-actions">'+link('https://nais.kystverket.no/','Kystverket NAIS')+'</div><div class="detail-actions">'+link('https://www.marinetraffic.com/en/ais/details/ships/mmsi:'+f.m,'MarineTraffic')+'</div><p class="small-copy" style="margin-top:12px">MarineTraffic er ei ekstern teneste. Data i Oppdretter kjem frå Kystverket.</p></div>';}
 const supplierCategories={all:'Alle tenester',bronnbat:'Brønnbåt',avlusing:'Avlusing',service:'Service',not:'Not',fortoying:'Fortøying',for:'Fôr',utstyr:'Utstyr'};
-function fjordAnchor(){return byId.get(S.fjordAnchor)||byId.get(S.favorite.find(n=>byId.has(n)))||byId.get(11492)||locations[0];}
+/* Storevikholmen var hardkoda som utgangspunkt for ALLE. Det er eitt bestemt
+   anlegg i Fitjar, og ein brukar i Finnmark har ingenting der a gjere.
+   No: anlegget du har valt, eller eit du folgjer. Elles ingenting — og
+   drawFjord ber deg velje. */
+function fjordAnchor(){return byId.get(S.fjordAnchor)||byId.get(S.favorite.find(n=>byId.has(n)))||null;}
 function fjordSummary(){return window.OppdretterFjord.summarize(locations,fjordAnchor()?.n,S.radius,D.veker);}
 function chooseFjord(n){if(!byId.has(n))return;S.fjordAnchor=n;S.q='';$('search').value='';S.fjordAll=false;save('oppdretter.fjord',n);go('fjord');}
 function showFjordMap(){const l=fjordAnchor();if(!l)return;clearTimeout(timer);S.view='kart';S.fjordMap=true;S.region=null;S.q='';$('search').value='';S.filter='all';S.selected=l.n;S.boat=null;S.layers.sites=true;S.center={lat:l.la,lng:l.lo,zoom:10};history.replaceState(null,'','#kart');draw();fitMap();window.scrollTo({top:0,behavior:'instant'});}
@@ -147,7 +167,21 @@ function supplierCards(anchor){
  return '<section class="fjord-suppliers" aria-label="Leverandørar"><div class="fjord-section-heading"><div><span class="section-label">FOLKA OG TENESTENE RUNDT DRIFTA</span><h2>Leverandørar for '+esc(title(anchor.f)||'området')+'</h2><p>Dokumentert lokal tilknyting eller dekningsområde. Leverandørane under er ikkje knytte til bestemte anlegg.</p></div><span class="count-badge">'+matching.length+' treff</span></div><div class="supplier-filters" role="group" aria-label="Vel type leverandør">'+Object.entries(supplierCategories).map(([k,n])=>'<button class="chip '+(S.supplierCategory===k?'active':'')+'" aria-pressed="'+(S.supplierCategory===k)+'" data-supplier-category="'+k+'">'+n+'</button>').join('')+'</div><div class="supplier-grid">'+(matching.length?matching.map(s=>'<article class="supplier-card"><div class="supplier-monogram" aria-hidden="true">'+esc(s.namn.slice(0,1))+'</div><h3>'+esc(s.namn)+'</h3><div class="supplier-tags">'+s.kategoriar.map(k=>'<span>'+esc(supplierCategories[k]||k)+'</span>').join('')+'</div><p>'+esc(s.omtale)+'</p><p class="supplier-area">◎ '+esc(s.dekningTekst)+'</p><div class="supplier-links">'+link(s.url,'Nettside / kontakt')+link(s.kjeldeUrl,'Kjelde')+'</div><small>Kontrollert '+date(s.kontrollert)+'</small></article>').join(''):'<div class="empty"><b>Ingen dokumenterte treff i dette utvalet</b><p>Prøv ein annan tenestetype. Lista er eit kontrollert utval og dekkjer ikkje alle leverandørar.</p></div>')+'</div><p class="small-copy supplier-disclaimer">Leverandørlista er eit redaksjonelt utval frå selskapa sine eigne nettsider. Avstandsringen avgrensar anlegga, medan leverandørar blir valde etter opplyst geografi. Kapasitet, pris og oppdrag må avklarast direkte med leverandøren.</p></section>';
 }
 function drawFjord(){
- const f=fjordSummary();if(!f){$('content').innerHTML=empty('Vel eit anlegg','Søk etter anlegget du vil bruke som utgangspunkt.');return;}
+ const f=fjordSummary();
+ if(!f){
+  /* Forste gong har ingen valt noko. Gi dei sokefeltet og dei storste
+     anlegga i landet a starte fra, ikkje berre ei oppmoding om a soke. */
+  const query=S.q.trim().toLowerCase();
+  const treff=query?locations.filter(l=>[l.nm,l.n,l.km,l.s].join(' ').toLowerCase().includes(query)).slice(0,10):[];
+  const forslag=locations.filter(l=>l.lus!=null&&l.lf!==false).sort((x,y)=>(y.k||0)-(x.k||0)).slice(0,6);
+  $('content').innerHTML='<section class="fjord-search-panel"><h2>Kva anlegg driv du?</h2>'+
+   '<p class="small-copy">Vel eitt, sa viser vi lusetala hos naboane rundt det. Du kan byte nar som helst.</p>'+
+   (query?(treff.length?treff.map(l=>'<button class="site-row" data-fjord-anchor="'+l.n+'"><span class="site-info"><b>'+esc(title(l.nm))+'</b><small>'+esc(title(l.km))+' \u00b7 '+esc(title(l.s))+'</small></span><span>Vel \u2192</span></button>').join(''):'<p class="small-copy">Ingen anlegg passar soket.</p>')
+    :'<div class="section-label" style="margin-top:18px">ELLER VEL EITT AV DESSE</div>'+
+      forslag.map(l=>'<button class="site-row" data-fjord-anchor="'+l.n+'"><span class="site-info"><b>'+esc(title(l.nm))+'</b><small>'+esc(title(l.km))+' \u00b7 '+esc(title(l.s))+'</small></span><span>Vel \u2192</span></button>').join(''))+
+   '</section>';
+  return;
+ }
  const a=f.anchor, query=S.q.trim().toLowerCase();
  const matches=query?locations.filter(l=>[l.nm,l.n,l.km,l.s].join(' ').toLowerCase().includes(query)):[];
  const searchResults=query?'<section class="fjord-search-panel"><h2>Vel nytt utgangspunkt</h2>'+(matches.length?matches.slice(0,10).map(l=>'<button class="site-row" data-fjord-anchor="'+l.n+'"><span class="site-info"><b>'+esc(title(l.nm))+'</b><small>'+esc(title(l.km))+' · '+l.n+'</small></span><span>Vel →</span></button>').join(''):'<p>Ingen anlegg passar søket.</p>')+(matches.length>10?'<p class="small-copy">Viser 10 av '+matches.length+' treff. Skriv meir for å avgrense.</p>':'')+'</section>':'';
@@ -251,7 +285,7 @@ document.addEventListener('change',e=>{if(e.target.id==='fjord-anchor'){chooseFj
 $('search').addEventListener('input',e=>{clearTimeout(timer);const q=e.target.value;timer=setTimeout(()=>{S.q=q.trim();S.limit=80;S.selected=null;S.boat=null;draw();if(S.q&&S.view!=='fjord')fitMap();},220);});
 document.addEventListener('keydown',e=>{if(e.key==='/'&&!['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName)){e.preventDefault();$('search').focus();}if(e.key==='Escape'){S.selected=null;S.boat=null;drawInspector();drawMapLayers();}});
 window.addEventListener('online',drawNotice);window.addEventListener('offline',drawNotice);/* Lukk og opne appen er ikkje noko ein ber folk gjere. Gi dei ein knapp. */
-window.addEventListener('oppdretter:update',()=>toast('Ei ny utgåve er klar.',{tekst:'Oppdater',handling:()=>location.reload()}));
+window.addEventListener('oppdretter:update',()=>toast('Ei ny utgåve er klar.',{tekst:'Oppdater',handling:()=>(window.oppdretterOppdater||(()=>location.reload()))()}));
 let opneVedLasting=null;
 const hash=location.hash.slice(1);if(hash.startsWith('anlegg/')){const l=byId.get(Number(hash.split('/')[1]));if(l){S.selected=l.n;S.center={lat:l.la,lng:l.lo,zoom:11};opneVedLasting=l.n;}}else if(hash.startsWith('fartoy/')){const f=vessels.find(f=>f.m===Number(hash.split('/')[1]));if(f){S.view='fartoy';S.boat=f.m;S.center={lat:f.la,lng:f.lo,zoom:11};}}else if(nav.some(n=>n[0]===hash))S.view=hash;
 document.querySelector('.brand').addEventListener('click',e=>{e.preventDefault();go('kart');});

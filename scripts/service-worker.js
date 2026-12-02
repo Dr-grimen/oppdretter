@@ -32,8 +32,15 @@ self.addEventListener('install', event => {
       await caches.delete(CACHE);
       throw error;
     }
-    // Deliberately no skipWaiting: open pages keep their matching application.
+    // Deliberately no skipWaiting here: open pages keep their matching
+    // application. The user can ask for the new one with the Oppdater button,
+    // which posts SKIP_WAITING below.
   })());
+});
+
+// Only the user's own Oppdater click takes a waiting worker into service.
+self.addEventListener('message', event => {
+  if (event.data && event.data.type === 'SKIP_WAITING') self.skipWaiting();
 });
 
 self.addEventListener('activate', event => {
