@@ -128,8 +128,9 @@
 @media(max-width:720px){.velkomst-val button{font-size:12px;padding:9px 11px}}
 
 /* Valt område i velkomsten — dei tretten andre skal ut av vegen. */
-.velkomst-valt{display:flex;align-items:center;justify-content:space-between;gap:12px;
+.velkomst-valt{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;
   margin:16px 0 10px;padding:11px 14px;border-radius:9px;background:var(--green-light)}
+.velkomst-byt{display:flex;gap:10px;flex-shrink:0}
 .velkomst-valt b{font-family:Manrope,system-ui,sans-serif;font-weight:700;color:#1f5c4d}
 .velkomst-valt span{font-size:13.5px;color:#2c6e5e}
 .velkomst-valt button{font-size:12px;color:var(--green);font-weight:600;white-space:nowrap;

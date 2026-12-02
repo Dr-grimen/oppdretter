@@ -58,3 +58,15 @@ test("velkomsten viser til namn som faktisk finst i app.js", () => {
   }
   assert.doesNotMatch(app, /PONAMN/, "PONAMN finst ikkje i app.js");
 });
+
+/* Med kommune vald fanst berre «Byt fylke», så ein måtte byrje på nytt for
+   å sjå nabokommunen. Knappen sender tom verdi, og handteringa må godta
+   tom streng — ein sanningstest på dataset-verdien slepper henne ikkje inn. */
+test("ein kan byte kommune utan å byte fylke", () => {
+  const app = readFileSync(new URL("../app/app.js", import.meta.url), "utf8");
+  assert.match(app, /Byt kommune/, "«Byt kommune» manglar");
+  assert.match(
+    app, /'velkomstKommune' in b\.dataset/,
+    "handteringa må bruke 'in', elles blir tom verdi ignorert",
+  );
+});
