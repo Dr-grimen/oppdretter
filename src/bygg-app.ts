@@ -183,7 +183,7 @@ function byggFartoy(
       le: i?.lengd ?? p.lengd,
       br: i?.breidd ?? null,
       de: p.destinasjon,
-      g: gruppe(i, !!g),
+      g: gruppe(i, !!g, p.aisSkipstype, i?.lengd ?? p.lengd),
       ty: i?.skipstype ?? null,
       t: p.tid,
       ved: v ? { n: v.lokalitetsnr, nm: v.lokalitetsnamn, d: v.avstandM } : null,
@@ -203,11 +203,28 @@ if (aisTid && Date.now() - Date.parse(aisTid) > 30 * 60_000) {
   kjelder.ais.melding = "AIS-posisjonane er eldre enn 30 minutt. Dette er ikkje sanntid.";
 }
 const infoSvar = await hentSkipsinfoMedStatus(pos.map((p) => p.mmsi));
-kjelder.skipsregister = {
-  status: aisFeila || (infoSvar.bolkar > 0 && infoSvar.feilaBolkar === infoSvar.bolkar) ? "feila" : infoSvar.feilaBolkar ? "delvis" : "ok",
-  henta: new Date().toISOString(), tal: infoSvar.info.size,
-  ...(aisFeila || infoSvar.feilaBolkar ? { melding: "Nokre fartøy kan ikkje klassifiserast fordi registerdata manglar." } : {}),
-};
+// Kystdatahuset sitt skipsregister-oppslag svarar framleis, men returnerer
+// null rader for alle MMSI. Tenesta er flytta og tabellen bytt. Så lenge
+// AIS-posisjonane kjem inn, er ikkje dette ein feil brukaren kan gjere noko
+// med — og fartøytypen blir utleidd frå AIS-koden i staden.
+kjelder.skipsregister = infoSvar.info.size > 0
+  ? {
+      status: infoSvar.feilaBolkar ? "delvis" : "ok",
+      henta: new Date().toISOString(),
+      tal: infoSvar.info.size,
+      ...(infoSvar.feilaBolkar
+        ? { melding: "Nokre fartøy kan ikkje klassifiserast fordi registerdata manglar." }
+        : {}),
+    }
+  : {
+      status: "delvis",
+      henta: new Date().toISOString(),
+      tal: 0,
+      melding:
+        "Kystverket sitt fartøysregister returnerer ikkje lenger opplysningar. " +
+        "Fartøytypen blir utleidd frå AIS-meldinga, som er grovare. " +
+        "Godkjende brønnbåtar kjem frå Mattilsynet og er ikkje påverka.",
+    };
 const regSvar = await valfriKjelde(hentBronnbatregister);
 kjelder.bronnbatregister = regSvar.status;
 const reg = pakallesignal(regSvar.data);

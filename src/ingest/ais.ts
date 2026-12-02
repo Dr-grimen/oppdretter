@@ -16,7 +16,10 @@ import { hent } from "../lib/http.ts";
 import { haversineM } from "../lib/geo.ts";
 import { aisTidIso } from "../lib/tid.ts";
 
-const BASE = "https://kystdatahuset.no/ws";
+// Kystdatahuset flytta frå kystdatahuset.no til kystdatahuset.kystverket.no.
+// Den gamle adressa svarar 301, og ei 301 gjer POST om til GET — difor fekk
+// skipsregister-kallet «405 Method Not Allowed» kvar dag frå flyttedagen.
+const BASE = "https://kystdatahuset.kystverket.no/ws";
 
 export type AisPosisjon = {
   mmsi: number;
@@ -170,14 +173,47 @@ export type Fartoygruppe = "godkjend" | "brønnbåt" | "service" | "fiske" | "fr
  *               Kan vere slaktebåt. Må merkast med atterhald.
  *  resten     — grovsortering på skipstype.
  */
-export function gruppe(info: SkipsInfo | undefined, godkjend?: boolean): Fartoygruppe {
+/**
+ * AIS-skipstypekodane (0-99) slik dei er definerte i ITU-R M.1371.
+ * Vi brukar dei fordi Kystdatahuset sitt skipsregister-oppslag slutta å
+ * returnere rader (svarar success:true med tom liste frå tabellen
+ * qsr_shipdata_combined_scd2_v3). Kodane er grovare enn registeret, men dei
+ * kjem i same melding som posisjonen og kan ikkje forsvinne.
+ */
+function fraAisKode(kode: number | null, lengd: number | null): Fartoygruppe {
+  if (kode === null) return "anna";
+  if (kode === 30) return "fiske";
+  // Slepebåt, los, berging, dykking og «annan» er typane arbeidsbåtar ved
+  // eit anlegg melder. Under 12 m er det oftast ein småbåt vi ikkje bryr oss om.
+  if ([31, 32, 33, 35, 50, 52, 53, 55].includes(kode)) {
+    return lengd !== null && lengd < 12 ? "anna" : "service";
+  }
+  if (kode >= 70 && kode <= 89) return "frakt";
+  if (kode >= 60 && kode <= 69) return "anna";
+  return "anna";
+}
+
+/**
+ * Tre trinn:
+ *  «godkjend» — kallesignalet står i Mattilsynet sitt register over godkjende
+ *               transporteiningar for levande fisk. Då VEIT vi det er brønnbåt.
+ *  «brønnbåt» — skipsregisteret sa «Fish Carrier» utan godkjenning. Kan vere
+ *               slaktebåt. Berre tilgjengeleg når registeret svarar.
+ *  resten     — frå AIS-koden.
+ */
+export function gruppe(
+  info: SkipsInfo | undefined,
+  godkjend?: boolean,
+  aisKode?: number | null,
+  lengd?: number | null,
+): Fartoygruppe {
   if (godkjend) return "godkjend";
   const t = info?.skipstype ?? "";
   if (info?.statcode5 === "B12B2FC" || t === "Fish Carrier") return "brønnbåt";
   if (t === "Work/Repair Vessel" || t.includes("Offshore") || t.includes("Tug")) return "service";
   if (t === "Fishing Vessel") return "fiske";
   if (t.includes("Cargo") || t.includes("Tanker") || t.includes("Bulk")) return "frakt";
-  return "anna";
+  return fraAisKode(aisKode ?? null, lengd ?? null);
 }
 
 export type VedAnlegg = {
