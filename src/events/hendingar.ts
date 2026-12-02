@@ -338,6 +338,11 @@ function soknadstype(s: Soknad): string {
   return rå.replace(/\.\s*$/, "");
 }
 
+/** Stor forbokstav på ei setning som følgjer etter eit punktum. */
+function stor1(t: string): string {
+  return t ? t.charAt(0).toLocaleUpperCase("nn-NO") + t.slice(1) : t;
+}
+
 export function finnSoknader(soknader: Soknad[], c: Ctx, opne: boolean): Hending[] {
   const ut: Hending[] = [];
   for (const s of soknader) {
@@ -348,8 +353,14 @@ export function finnSoknader(soknader: Soknad[], c: Ctx, opne: boolean): Hending
     const bitar: string[] = [];
     if (mtb) bitar.push(`ønskjer ${mtb.toLocaleString("nn-NO")} tonn MTB`);
     if (s.plannedfeedsize_value) bitar.push(`planlagt fôr ${s.plannedfeedsize_value.toLocaleString("nn-NO")} tonn`);
-    // netdata_depth_value kjem i centimeter i kjelda.
-    if (s.netdata_depth_value) bitar.push(`notdjupn ${Math.round(s.netdata_depth_value / 100)} m`);
+    // netdata_depth_value er i METER, ikkje centimeter. Eg delte på 100, og
+    // då vart kvar einaste not i appen 0 m (76 stk) eller 1 m (14 stk). Ingen
+    // not er 0 m djup, så talet var openbert gale for alle som kan faget.
+    // Kontrollert mot kjelda: OSPENESET har verdien 45, og fritteksten der
+    // seier «Max. dybde i senter 45 meter». SKYSSELVIKA V har 12, og teksten
+    // seier «ca 12 meter dyp». Verdien 0 finst og tyder manglande tal; han
+    // blir luka ut av testen under, slik at vi ikkje påstår 0 m.
+    if (s.netdata_depth_value) bitar.push(`notdjupn ${s.netdata_depth_value} m`);
 
     const stor = (mtb ?? 0) >= 3000;
     // Eit landbasert anlegg eller havbeite har verken not eller fortøying.
@@ -381,7 +392,9 @@ export function finnSoknader(soknader: Soknad[], c: Ctx, opne: boolean): Hending
       detalj:
         (returnert ? "Sendt i retur til søkjaren — ikkje ein aktiv søknad. " : "") +
         `${soknadstype(s)}${s.municipalityname ? `, ${s.municipalityname}` : ""}. ` +
-        (bitar.length ? `${bitar.join(", ")}. ` : "") +
+        // Setninga før endar på punktum, så første bit må ha stor forbokstav.
+        // Utan dette stod det «... i sjø, Ibestad. ønskjer 6 800 tonn MTB».
+        (bitar.length ? `${stor1(bitar.join(", "))}. ` : "") +
         (s.netdata_typedescription ? `Not: ${s.netdata_typedescription.slice(0, 120)}` : ""),
       alvor: returnert ? 1 : stor ? 3 : opne ? 2 : 1,
       relevans: {
