@@ -1,3 +1,25 @@
+## 2. desember 2026 — velkomsten går på fylke
+
+Steg 1 i velkomsten er FYLKE, ikkje produksjonsområde. Grunnen er ikkje smak:
+ein test (tests/velkomst.test.ts) fann at FRØYA (45196, Smøla) ligg 150 km til
+havs, utanfor alle dei 13 produksjonsområda, så `po` er null. Det er rett data.
+Fylke har kvart einaste anlegg. Ikkje bytt tilbake utan å handtere null-po.
+
+Fire ting retta, alle kontrollerte i nettlesar mot den publiserte sida:
+- velkomsten gøymde anlegg utan produksjonsområde
+- PONAMN var brukt i app.js men aldri definert der (ReferenceError i vente)
+- announce() i register-sw.js las registration.waiting etter eit await
+- title() skreiv «Møre Og Romsdal» og «Mowi Asa»
+
+Lærdom som gjeld vidare: eg skreiv PONAMN-linja utan å køyre henne. Ein test som
+berre les app.js etter namn som ikkje er definerte fangar den klassen feil, og
+ligg no i velkomst.test.ts.
+
+Står att (ikkje mitt, for Sondre):
+- tre telefonar til driftsleiarar
+- e-post til BarentsWatch om kommersiell bruk av sonene
+- innsynskrav til Fiskeridirektoratet for § 44 utsett/uttak per lokalitet
+
 # Oppdretter – vidare arbeid
 
 Oppdatert 20. september 2026 etter Sondre sitt uttrykkelege oppdrag om å ta full styring og oppgradere heile appen.
