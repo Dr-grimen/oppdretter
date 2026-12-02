@@ -90,3 +90,13 @@
   .fjord-home-naboar{gap:22px}
   .fjord-home-naboar b{font-size:24px}
 }
+
+/* «Byt anlegg» samanfalda — nedtrekket fylte staden der tala skal stå. */
+.fjord-byt{margin-top:14px}
+.fjord-byt summary{cursor:pointer;font-size:12px;color:#9ec3bb;list-style:none;
+  padding:7px 0;display:flex;align-items:center;gap:7px}
+.fjord-byt summary::-webkit-details-marker{display:none}
+.fjord-byt summary::before{content:'›';font-size:17px;transition:transform .18s}
+.fjord-byt[open] summary::before{transform:rotate(90deg)}
+.fjord-byt summary:hover{color:#d7ece6}
+.fjord-byt select{margin-top:8px}
