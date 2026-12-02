@@ -55,3 +55,8 @@
   .nytt-kort,.jobb-kort{padding:16px 17px}
   .jobb-meta{gap:10px;font-size:11px}
 }
+
+/* Knapp i ei melding — ho skal stå til brukaren svarar. */
+.toast-action{margin-left:10px;padding:5px 12px;border-radius:6px;background:var(--green);
+  color:white;font-size:12px;font-weight:600;border:0}
+.toast-action:hover{filter:brightness(1.1)}
