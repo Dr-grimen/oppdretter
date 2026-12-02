@@ -35,3 +35,28 @@ test("oppdateringsmeldinga kjem ikkje når sida alt er den nye", () => {
   assert.match(reg, /app-build/, "samanliknar ikkje versjon på sida");
   assert.match(reg, /SKIP_WAITING/, "tek ikkje over stille når versjonane er like");
 });
+
+/* Appen skreiv adressa ved kvart fanebyte, men lytta aldri på at ho endra
+   seg. Difor gjekk tilbake-knappen rett ut av appen, og ei delt lenkje
+   gjorde ingenting dersom appen alt var open. */
+test("appen lyttar på at adressa endrar seg", () => {
+  const app = readFileSync(new URL("../app/app.js", import.meta.url), "utf8");
+  assert.match(app, /addEventListener\('hashchange'/, "hashchange-lyttaren manglar");
+  assert.match(
+    app, /location\.hash\.slice\(1\)\|\|'fjord'/,
+    "tom adresse må falle tilbake til startvisinga, elles gjer første tilbake-trykk ingenting",
+  );
+});
+
+test("fanebyte legg til ei historikkoppføring", () => {
+  const app = readFileSync(new URL("../app/app.js", import.meta.url), "utf8");
+  assert.match(app, /history\.pushState\(null,'','#'\+view\)/, "go() må bruke pushState");
+});
+
+/* 82 anlegg har romartal i namnet. «KJEHOLMEN II» vart «Kjeholmen Ii», og
+   «SAUANESET I» vart «Sauaneset i». */
+test("romartal i anleggsnamn blir skrivne rett", () => {
+  const app = readFileSync(new URL("../app/app.js", import.meta.url), "utf8");
+  assert.match(app, /Ii\|Iii\|Iv/, "romartal-regelen manglar i title()");
+  assert.match(app, /\(\\s\)i\$/, "regelen for einsleg I sist i namnet manglar");
+});
