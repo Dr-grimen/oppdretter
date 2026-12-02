@@ -28,7 +28,7 @@ const saved=load('oppdretter.mine',[]), savedRegion=load('oppdretter.po',null);
 /* 80 hendingar er 20 000 px pa telefon, altsa 25 skjermar for ein nar
    «Vis fleire»-knappen. Pa smal skjerm viser vi faerre om gongen. */
 function sidelengd(){return window.innerWidth<=720?20:80;}
-const S={bransje:'nytt',view:'fjord',fjordAnchor:load('oppdretter.fjord',null),fjordMap:false,fjordAll:false,fjordHealth:'all',supplierCategory:'all',region:Number.isInteger(savedRegion)&&D.po.some(p=>p.id===savedRegion)?savedRegion:null,q:'',filter:'all',favorite:Array.isArray(saved)?[...new Set(saved.filter(n=>Number.isInteger(n)))]:[],selected:null,boat:null,base:'kart',layers:{sites:true,boats:false,areas:false,pd:true,ila:true,pdarea:false,bwDisease:true,ila10km:false},radius:20,limit:sidelengd(),eventType:'all',segment:'alle',boatType:'approved',center:null};
+const S={bransje:'nytt',velkomstPo:null,view:'fjord',fjordAnchor:load('oppdretter.fjord',null),fjordMap:false,fjordAll:false,fjordHealth:'all',supplierCategory:'all',region:Number.isInteger(savedRegion)&&D.po.some(p=>p.id===savedRegion)?savedRegion:null,q:'',filter:'all',favorite:Array.isArray(saved)?[...new Set(saved.filter(n=>Number.isInteger(n)))]:[],selected:null,boat:null,base:'kart',layers:{sites:true,boats:false,areas:false,pd:true,ila:true,pdarea:false,bwDisease:true,ila10km:false},radius:20,limit:sidelengd(),eventType:'all',segment:'alle',boatType:'approved',center:null};
 let map=null,tile=null,siteLayer=null,boatLayer=null,areaLayer=null,zoneLayer=null,ringLayer=null,resize=null,timer=null,toastTimer=null;
 let sourceWarning='',fetchingAIS=false,lastAISFetch=0,aisRefreshed=false;
 function state(l){if(l.lf===false)return 'other';if(l.gr==null)return 'unknown';if(l.lus==null||!Number.isFinite(l.lus))return 'unknown';if(l.lus>=l.gr)return 'over';if(l.lus>=l.gr*.6)return 'near';return 'ok';}
@@ -198,8 +198,17 @@ function drawFjord(){
   /* Forste moete med appen. Ein oppdrettar har eitt sporsmal, og han skal
      sleppe a leite etter det i eit nasjonalt kart med 1 383 prikkar. */
   const query=S.q.trim().toLowerCase();
-  const treff=query?locations.filter(l=>l.lf!==false&&[l.nm,l.n,l.km,l.s].join(' ').toLowerCase().includes(query)).slice(0,10):[];
-  const forslag=locations.filter(l=>l.lus!=null&&l.lf!==false).sort((x,y)=>(y.k||0)-(x.k||0)).slice(0,6);
+  const treff=query?locations.filter(l=>l.lf!==false&&[l.nm,l.n,l.km,l.s].join(' ').toLowerCase().includes(query))
+    /* «St» gav Nakkestad og Kokelv for Stokkvika. Namn som BYRJAR pa soket forst. */
+    .sort((a,b)=>{const pa=String(a.nm).toLowerCase().startsWith(query),pb=String(b.nm).toLowerCase().startsWith(query);
+      return pa!==pb?(pa?-1:1):String(a.nm).localeCompare(b.nm,'nb');}).slice(0,10):[];
+  /* Forst viste vi dei storste anlegga i landet. For ein pa Vestlandet var
+     det Karlsoy, Frøya og Senja — rein stoy. No vel ein omrade forst. */
+  const valtOmrade=S.velkomstPo;
+  const iOmrade=valtOmrade!=null
+    ? locations.filter(l=>l.lf!==false&&l.po===valtOmrade)
+        .sort((x,y)=>String(x.nm).localeCompare(y.nm,'nb')).slice(0,12)
+    : [];
   const rad=l=>'<button class="site-row" data-fjord-anchor="'+l.n+'"><span class="site-info"><b>'+
     esc(title(l.nm))+'</b><small>'+esc(title(l.km))+' \u00b7 '+esc(title(l.s))+'</small></span><span>Vel \u2192</span></button>';
   $('content').innerHTML='<section class="velkomst">'+
@@ -213,10 +222,18 @@ function drawFjord(){
       '<input type="search" id="fjordSok" placeholder="Skriv namnet p\u00e5 anlegget\u2026" '+
       'autocomplete="off" aria-label="S\u00f8k etter anlegget ditt" value="'+esc(S.q)+'"></label>'+
     (query
-      ? (treff.length?treff.map(rad).join(''):'<p class="small-copy">Ingen anlegg passar s\u00f8ket.</p>')
-      : '<div class="section-label velkomst-skilje">ELLER VEL EITT AV DESSE</div>'+forslag.map(rad).join(''))+
+      ? (treff.length?treff.map(rad).join(''):'<p class="small-copy">Fann ingen anlegg som heiter <b>'+esc(S.q.trim())+'</b>. '+
+        'Pr\u00f8v kommunen, selskapet eller lokalitetsnummeret i staden.</p>')
+      : '<div class="section-label velkomst-skilje">ELLER VEL OMR\u00c5DET DITT</div>'+
+      '<div class="velkomst-po">'+D.po.slice().sort((x,y)=>x.id-y.id).map(p=>
+        '<button data-velkomst-po="'+p.id+'" class="'+(valtOmrade===p.id?'active':'')+'">'+
+        p.id+' \u00b7 '+esc(p.nm)+'</button>').join('')+'</div>'+
+      (valtOmrade!=null
+        ? (iOmrade.length?iOmrade.map(rad).join('')
+            :'<p class="small-copy">Ingen laksefiskanlegg registrerte i dette omr\u00e5det.</p>')
+        : ''))+
     '<p class="small-copy velkomst-botn">Du kan byte anlegg n\u00e5r som helst. '+
-    'Vil du heller sj\u00e5 heile kysten, finn du <b>Kystoversikt</b> i menyen.</p>'+
+    'Vil du heller sj\u00e5 heile kysten, finn du <b>Kart</b> nedst p\u00e5 skjermen.</p>'+
     '</section>';
   const sf=document.getElementById('fjordSok');
   if(sf){sf.oninput=e=>{S.q=e.target.value;clearTimeout(timer);
@@ -321,14 +338,18 @@ async function refreshAIS(){
  finally{clearTimeout(timeout);fetchingAIS=false;draw();}
 }
 function reset(){S.fjordMap=false;S.q='';$('search').value='';S.region=null;S.filter='all';S.eventType='all';S.boatType='approved';S.limit=sidelengd();S.selected=null;S.boat=null;save('oppdretter.po',null);draw();fitMap();}
-document.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.fjordAnchor){chooseFjord(Number(b.dataset.fjordAnchor));return;}if(b.dataset.fjordRadius){S.radius=Number(b.dataset.fjordRadius);S.fjordAll=false;drawFjord();return;}if(b.dataset.supplierCategory){S.supplierCategory=b.dataset.supplierCategory;drawFjord();return;}if(b.dataset.fjordHealth){S.fjordHealth=b.dataset.fjordHealth;drawFjord();return;}if(b.dataset.view){go(b.dataset.view);return;}if(b.dataset.site){selectSite(Number(b.dataset.site));return;}if(b.dataset.boat){selectBoat(Number(b.dataset.boat));return;}if(b.dataset.favorite){toggleFavorite(Number(b.dataset.favorite));return;}if(b.dataset.filter){if(b.dataset.filter==='redarea')S.layers.areas=true;if(b.dataset.filter==='disease'){S.layers.pd=true;S.layers.ila=true;}if(S.view==='fartoy')S.boatType=b.dataset.filter;else if(S.view==='hendingar')S.eventType=b.dataset.filter;else S.filter=b.dataset.filter;S.selected=null;S.boat=null;S.limit=sidelengd();draw();return;}if(b.dataset.base){S.base=b.dataset.base;setBase();drawMapLayers();document.querySelectorAll('[data-base]').forEach(x=>{x.classList.toggle('active',x.dataset.base===S.base);x.setAttribute('aria-pressed',String(x.dataset.base===S.base));});return;}if(b.dataset.zoom){if(b.dataset.zoom==='in')map?.zoomIn();if(b.dataset.zoom==='out')map?.zoomOut();if(b.dataset.zoom==='fit')fitMap();return;}if(b.dataset.radius){S.radius=Number(b.dataset.radius);drawHeader();drawInspector();drawMapLayers();return;}switch(b.dataset.action){case 'fjord-map':showFjordMap();break;case 'fjord-more':S.fjordAll=true;drawFjord();break;case 'leverandor-opne':{const d=document.getElementById('leverandorInnhald');if(d){d.hidden=!d.hidden;b.setAttribute('aria-expanded',String(!d.hidden));b.classList.toggle('open',!d.hidden);}break;}case 'nabo-meir':{const d=document.getElementById('naboMeir');if(d){d.hidden=false;b.remove();}break;}case 'sources':go('kjelder');break;case 'reload':window.location.reload();break;case 'reset':reset();break;case 'clear-search':S.q='';$('search').value='';draw();break;case 'close-detail':S.selected=null;S.boat=null;history.replaceState(null,'','#'+S.view);drawInspector();drawMapLayers();break;case 'more':S.limit+=sidelengd();S.view==='anlegg'?drawTable():drawEvents();break;case 'export':exportCsv();break;case 'refresh-ais':await refreshAIS();break;case 'share':{const url=new URL(location.href);url.hash='anlegg/'+S.selected;try{await navigator.clipboard.writeText(url.href);toast('Lenka til anlegget er kopiert.');}catch{history.replaceState(null,'',url.href);toast('Lenka ligg no i adresselinja og kan delast.');}break;}}});
+document.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.velkomstPo){S.velkomstPo=Number(b.dataset.velkomstPo);drawFjord();return;}
+ if(b.dataset.fjordAnchor){chooseFjord(Number(b.dataset.fjordAnchor));return;}if(b.dataset.fjordRadius){S.radius=Number(b.dataset.fjordRadius);S.fjordAll=false;drawFjord();return;}if(b.dataset.supplierCategory){S.supplierCategory=b.dataset.supplierCategory;drawFjord();return;}if(b.dataset.fjordHealth){S.fjordHealth=b.dataset.fjordHealth;drawFjord();return;}if(b.dataset.view){go(b.dataset.view);return;}if(b.dataset.site){selectSite(Number(b.dataset.site));return;}if(b.dataset.boat){selectBoat(Number(b.dataset.boat));return;}if(b.dataset.favorite){toggleFavorite(Number(b.dataset.favorite));return;}if(b.dataset.filter){if(b.dataset.filter==='redarea')S.layers.areas=true;if(b.dataset.filter==='disease'){S.layers.pd=true;S.layers.ila=true;}if(S.view==='fartoy')S.boatType=b.dataset.filter;else if(S.view==='hendingar')S.eventType=b.dataset.filter;else S.filter=b.dataset.filter;S.selected=null;S.boat=null;S.limit=sidelengd();draw();return;}if(b.dataset.base){S.base=b.dataset.base;setBase();drawMapLayers();document.querySelectorAll('[data-base]').forEach(x=>{x.classList.toggle('active',x.dataset.base===S.base);x.setAttribute('aria-pressed',String(x.dataset.base===S.base));});return;}if(b.dataset.zoom){if(b.dataset.zoom==='in')map?.zoomIn();if(b.dataset.zoom==='out')map?.zoomOut();if(b.dataset.zoom==='fit')fitMap();return;}if(b.dataset.radius){S.radius=Number(b.dataset.radius);drawHeader();drawInspector();drawMapLayers();return;}switch(b.dataset.action){case 'fjord-map':showFjordMap();break;case 'fjord-more':S.fjordAll=true;drawFjord();break;case 'leverandor-opne':{const d=document.getElementById('leverandorInnhald');if(d){d.hidden=!d.hidden;b.setAttribute('aria-expanded',String(!d.hidden));b.classList.toggle('open',!d.hidden);}break;}case 'nabo-meir':{const d=document.getElementById('naboMeir');if(d){d.hidden=false;b.remove();}break;}case 'sources':go('kjelder');break;case 'reload':window.location.reload();break;case 'reset':reset();break;case 'clear-search':S.q='';$('search').value='';draw();break;case 'close-detail':S.selected=null;S.boat=null;history.replaceState(null,'','#'+S.view);drawInspector();drawMapLayers();break;case 'more':S.limit+=sidelengd();S.view==='anlegg'?drawTable():drawEvents();break;case 'export':exportCsv();break;case 'refresh-ais':await refreshAIS();break;case 'share':{const url=new URL(location.href);url.hash='anlegg/'+S.selected;try{await navigator.clipboard.writeText(url.href);toast('Lenka til anlegget er kopiert.');}catch{history.replaceState(null,'',url.href);toast('Lenka ligg no i adresselinja og kan delast.');}break;}}});
 document.addEventListener('change',e=>{if(e.target.id==='fjord-anchor'){chooseFjord(Number(e.target.value));return;}if(e.target.id==='region'){S.fjordMap=false;S.region=e.target.value?Number(e.target.value):null;save('oppdretter.po',S.region);S.selected=null;S.boat=null;S.limit=sidelengd();draw();fitMap();}if(e.target.dataset.layer){S.layers[e.target.dataset.layer]=e.target.checked;if(e.target.dataset.layer==='boats')S.boatsValt=e.target.checked;drawMapLayers();}if(e.target.id==='segment'){S.segment=e.target.value;drawEvents();}});
 $('search').addEventListener('input',e=>{clearTimeout(timer);const q=e.target.value;timer=setTimeout(()=>{S.q=q.trim();S.limit=sidelengd();S.selected=null;S.boat=null;draw();if(S.q&&S.view!=='fjord')fitMap();},220);});
 document.addEventListener('keydown',e=>{if(e.key==='/'&&!['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName)){e.preventDefault();$('search').focus();}if(e.key==='Escape'){S.selected=null;S.boat=null;drawInspector();drawMapLayers();}});
 window.addEventListener('online',drawNotice);window.addEventListener('offline',drawNotice);/* Lukk og opne appen er ikkje noko ein ber folk gjere. Gi dei ein knapp. */
 window.addEventListener('oppdretter:update',()=>toast('Ei ny utgåve er klar.',{tekst:'Oppdater',handling:()=>(window.oppdretterOppdater||(()=>location.reload()))()}));
 let opneVedLasting=null;
-const hash=location.hash.slice(1);if(hash.startsWith('anlegg/')){const l=byId.get(Number(hash.split('/')[1]));if(l){S.selected=l.n;S.center={lat:l.la,lng:l.lo,zoom:11};opneVedLasting=l.n;}}else if(hash.startsWith('fartoy/')){const f=vessels.find(f=>f.m===Number(hash.split('/')[1]));if(f){S.view='fartoy';S.boat=f.m;S.center={lat:f.la,lng:f.lo,zoom:11};}}else if(nav.some(n=>n[0]===hash))S.view=hash;
+/* Ei lenkje til eit anlegg ma alltid vinne over startvisinga. Da eg gjorde
+   Min fjord til start, sette #anlegg/<nr> framleis berre S.selected, og
+   fjorden vann. Lenkjer til anlegg slutta a virke same dag. */
+const hash=location.hash.slice(1);if(hash.startsWith('anlegg/')){const l=byId.get(Number(hash.split('/')[1]));if(l){S.view='kart';S.selected=l.n;S.center={lat:l.la,lng:l.lo,zoom:11};opneVedLasting=l.n;}}else if(hash.startsWith('fartoy/')){const f=vessels.find(f=>f.m===Number(hash.split('/')[1]));if(f){S.view='fartoy';S.boat=f.m;S.center={lat:f.la,lng:f.lo,zoom:11};}}else if(nav.some(n=>n[0]===hash))S.view=hash;
 document.querySelector('.brand').addEventListener('click',e=>{e.preventDefault();go('kart');});
 draw();
 /* Pa telefon ligg detaljpanelet 1220 px nede og skjermen er 812 px hog.

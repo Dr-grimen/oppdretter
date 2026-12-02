@@ -9,8 +9,26 @@
         scope: base.pathname,
         updateViaCache: 'none',
       });
-      const announce = () => {
+      // Sida blir henta fra nettet, medan den gamle arbeidaren framleis styrer.
+      // Da er sida ALT den nye utgava, og «Ei ny utgave er klar» er ei falsk
+      // melding som dekkjer skjermen. Er versjonane like, lat arbeidaren ta
+      // over stille; berre ein ekte skilnad fortener eit sporsmal.
+      const sideVersjon = () =>
+        document.querySelector('meta[name="app-build"]')?.content || null;
+      const ventandeVersjon = async () => {
+        try {
+          const svar = await fetch(new URL('sw.js', base), { cache: 'no-store' });
+          const tekst = await svar.text();
+          return tekst.match(/VERSION\s*=\s*'([^']+)'/)?.[1] || null;
+        } catch { return null; }
+      };
+      const announce = async () => {
         if (!registration.waiting) return;
+        const [mi, ventande] = [sideVersjon(), await ventandeVersjon()];
+        if (mi && ventande && mi === ventande) {
+          registration.waiting.postMessage({ type: 'SKIP_WAITING' });
+          return;
+        }
         document.documentElement.dataset.updateAvailable = 'true';
         window.dispatchEvent(new CustomEvent('oppdretter:update'));
       };

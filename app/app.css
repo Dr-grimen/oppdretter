@@ -118,3 +118,11 @@
   .velkomst-topp h2{font-size:24px}
   .velkomst-topp p{font-size:14px}
 }
+
+/* Områdeval i velkomsten — dei største anlegga i landet hjelpte ingen. */
+.velkomst-po{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:14px}
+.velkomst-po button{padding:8px 12px;border-radius:999px;border:1px solid var(--border);
+  background:white;color:#5c7176;font-size:12.5px;text-align:left}
+.velkomst-po button:hover{border-color:#b9cdc7}
+.velkomst-po button.active{background:var(--green);border-color:var(--green);color:white}
+@media(max-width:720px){.velkomst-po button{font-size:12px;padding:9px 11px}}
